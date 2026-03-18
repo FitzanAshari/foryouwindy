@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Partikel 3D - Windy</title>
+    <style>
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #020202;
+            /* Hitam pekat */
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            /* Lock ke ukuran mobile */
+            max-width: 450px;
+            max-height: 932px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        #webgl-container {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #ui-layer {
+            position: absolute;
+            bottom: 25px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.4);
+            pointer-events: none;
+            font-size: 13px;
+            letter-spacing: 1.5px;
+            z-index: 10;
+        }
+
+        /* Responsive untuk layar kecil */
+        @media (max-width: 768px) {
+            #ui-layer {
+                font-size: 11px;
+                bottom: 15px;
+            }
+        }
+
+        #start-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #020202;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: rgba(255, 255, 255, 0.9);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            cursor: pointer;
+            transition: opacity 1s ease;
+        }
+
+        .heart-btn {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            background-color: #ff2a75;
+            transform: rotate(-45deg);
+            animation: heartbeat 1.5s infinite ease-in-out;
+            margin-bottom: 50px;
+            box-shadow: 0 0 30px rgba(255, 42, 117, 0.6);
+        }
+
+        .heart-btn::before,
+        .heart-btn::after {
+            content: '';
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: #ff2a75;
+            border-radius: 50%;
+        }
+
+        .heart-btn::before {
+            top: -20px;
+            left: 0;
+        }
+
+        .heart-btn::after {
+            top: 0;
+            left: 20px;
+        }
+
+        @keyframes heartbeat {
+            0% {
+                transform: scale(1) rotate(-45deg);
+                box-shadow: 0 0 30px rgba(255, 42, 117, 0.6);
+            }
+
+            10% {
+                transform: scale(1.3) rotate(-45deg);
+                box-shadow: 0 0 50px rgba(255, 42, 117, 0.9);
+            }
+
+            20% {
+                transform: scale(1) rotate(-45deg);
+                box-shadow: 0 0 30px rgba(255, 42, 117, 0.6);
+            }
+
+            30% {
+                transform: scale(1.3) rotate(-45deg);
+                box-shadow: 0 0 50px rgba(255, 42, 117, 0.9);
+            }
+
+            40% {
+                transform: scale(1) rotate(-45deg);
+                box-shadow: 0 0 30px rgba(255, 42, 117, 0.6);
+            }
+
+            100% {
+                transform: scale(1) rotate(-45deg);
+                box-shadow: 0 0 30px rgba(255, 42, 117, 0.6);
+            }
+        }
+
+        .start-title {
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            margin-bottom: 10px;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+
+        .start-text {
+            font-size: 16px;
+            color: rgba(255, 255, 255, 0.7);
+            letter-spacing: 1.5px;
+            text-align: center;
+            animation: breathe 2.5s infinite;
+        }
+
+        @keyframes breathe {
+
+            0%,
+            100% {
+                opacity: 0.5;
+            }
+
+            50% {
+                opacity: 1;
+            }
+        }
+    </style>
+    <!-- Memuat Three.js untuk grafis 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+
+<body>
+
+    <div id="start-overlay">
+        <div class="heart-btn"></div>
+        <div class="start-title">Hai... Windyku 💕</div>
+        <div class="start-text">Sentuh hati untuk membuka sesuatu yang indah...</div>
+    </div>
+    <audio id="bg-music" src="Bahagia Lagi - Piche Kota (Lirik).mp3" loop></audio>
+    <audio id="kalimat1-audio" src="kalimat_1.MP3"></audio>
+    <audio id="kalimat2-audio" src="kalimat_2.MP3"></audio>
+    <audio id="kalimat3-audio" src="kalimat_3.MP3"></audio>
+    <audio id="kalimat4-audio" src="kalimat_4.MP3"></audio>
+    <audio id="kalimat5-audio" src="kalimat_5.MP3"></audio>
+    <audio id="kalimat6-audio" src="kalimat_6.MP3"></audio>
+
+    <div id="webgl-container"></div>
+    <div id="ui-layer"></div>
+
+    <script>
+        // --- KONFIGURASI UTAMA ---
+        const IS_MOBILE = true; // SELALU TRUE karena frame di-lock ke ukuran mobile
+        const PARTICLE_COUNT = 6000; // Jumlah total partikel (mobile)
+        const HEART_COUNT = PARTICLE_COUNT; // Semua partikel untuk hati
+        const PARTICLE_SIZE = 1.0; // Ukuran partikel mobile
+
+        // Palet warna untuk Hati dan Teks (diperbanyak putihnya)
+        const colors = [
+            0xff2a75, 0xff4b8e, 0xff6b9e, 0xff8bad,
+            0x00d4ff, 0x7b2cbf, 0xf9ca24, 0xf0932b,
+            0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff
+        ];
+
+        // Palet warna Warm Gold/Orange untuk animasi lampu rumah (kalimat_1)
+        const warmColors = [
+            0xffaa00, 0xff8800, 0xffcc66, 0xffdd88,
+            0xffaa44, 0xff9933, 0xffbb66, 0xffcc88,
+            0xffffff, 0xffffee
+        ];
+
+        // Palet warna Steel Blue/Grey untuk animasi tiang kekuatan (kalimat_2)
+        const steelColors = [
+            0x4682b4, 0x5f9ea0, 0x6c7b8b, 0x708090,
+            0x778899, 0x78909c, 0x7f8c8d, 0x8899aa,
+            0x99aabb, 0xaabbcc
+        ];
+
+        // Palet warna untuk Mahkota (Emas mengkilap)
+        const crownColors = [
+            0xffd700, 0xffdf00, 0xffe700, 0xffef00,
+            0xfff700, 0xffffff, 0xffffee, 0xffcc00
+        ];
+
+        // Palet warna Bright Pink/Yellow untuk animasi bounce (kalimat_3)
+        const bounceColors = [
+            0xff1493, 0xff69b4, 0xff0080, 0xff3399,
+            0xffff00, 0xffdd00, 0xffaa00, 0xff8800,
+            0xffffff, 0xffffcc
+        ];
+
+        // Palet warna White/Soft Purple untuk animasi sayap (kalimat_4)
+        const wingColors = [
+            0xffffff, 0xffffee, 0xffeedd,
+            0xddaaff, 0xeebbff, 0xffccff,
+            0xcc99ff, 0xbb88ee, 0xaa77dd
+        ];
+
+        // Palet warna Dark Blue -> Calm Green untuk animasi angin (kalimat_5) - DIGANTI POHON
+        const treeColors = [
+            0x8B4513, 0xA0522D, 0xCD853F, // Coklat batang pohon
+            0x228B22, 0x32CD32, 0x90EE90, // Hijau daun
+            0xFF0000, 0xFF6347, 0xFFD700  // Merah/kuning buah
+        ];
+
+        // Palet warna Red/Pink Glow untuk animasi heartbeat (kalimat_6)
+        const heartbeatColors = [
+            0xff0000, 0xff1133, 0xff2255, 0xff3366,
+            0xff4477, 0xff5588, 0xff6699, 0xff77aa,
+            0xff0044, 0xff1155, 0xff2266
+        ];
+
+        // --- VARIABEL 3D ---
+        let scene, camera, renderer;
+        let particleSystem;
+        let positions, targetPositions, velocities, baseColors;
+
+        // --- STATE & FISIKA ---
+        let currentState = 'SCATTER';
+        let clock = new THREE.Clock();
+        let mouseX = 0;
+        let mouseY = 0;
+
+        // Timing untuk setiap transisi
+        let text2TransitionStartTime = 0;
+        let text2ParticlesRevealed = 0;
+        let youreBeautifulStartTime = 0;
+        let verticalLinesStartTime = 0;
+        let crownStartTime = 0;
+        let scatterTransitionStartTime = 0;
+        let bounceStartTime = 0;
+        let wingStartTime = 0;
+        let windStartTime = 0;
+        let heartbeatStartTime = 0;
+        let iLoveYouStartTime = 0;
+
+        // Untuk transisi warna wind (diganti pohon)
+        let scatterTargets = [];
+
+        // Parameter Fisika Pegas (Spring)
+        const spring = 0.03;
+        const friction = 0.85;
+
+        // Penyimpanan Target Posisi untuk setiap timeline
+        let targetsText1 = [];
+        let targetsScatter = [];
+        let targetsHeart = [];
+        let targetsHeartFilled = [];
+        let targetsWarmGlow = [];
+        let targetsVerticalLines = [];
+        let targetsCrown = [];
+        let targetsHijabWoman = [];
+        let targetsYoureBeautiful = [];
+        let targetsBounce = [];
+        let targetsWing = [];
+        let targetsWind = [];
+        let targetsHeartbeat = [];
+        let targetsText2 = [];
+        let targetsILoveYou = [];
+
+        // Array untuk menyimpan warna dinamis
+        let currentColors = [];
+
+        init();
+        animate();
+
+        function init() {
+            // 1. Setup Scene 3D
+            const container = document.getElementById('webgl-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x020202, 0.002);
+
+            // 2. Setup Camera
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 2000);
+            camera.position.z = IS_MOBILE ? 300 : 250;
+
+            // 3. Setup Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(renderer.domElement);
+
+            // 4. Inisialisasi Partikel
+            const geometry = new THREE.BufferGeometry();
+
+            positions = new Float32Array(PARTICLE_COUNT * 3);
+            targetPositions = new Float32Array(PARTICLE_COUNT * 3);
+            velocities = new Float32Array(PARTICLE_COUNT * 3);
+            baseColors = new Float32Array(PARTICLE_COUNT * 3);
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const spread = IS_MOBILE ? 600 : 1000;
+                positions[i * 3] = (Math.random() - 0.5) * spread;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * spread;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * spread;
+
+                targetPositions[i * 3] = positions[i * 3];
+                targetPositions[i * 3 + 1] = positions[i * 3 + 1];
+                targetPositions[i * 3 + 2] = positions[i * 3 + 2];
+
+                velocities[i * 3] = 0;
+                velocities[i * 3 + 1] = 0;
+                velocities[i * 3 + 2] = 0;
+
+                // Warna partikel dari palet
+                const color = new THREE.Color(colors[Math.floor(Math.random() * colors.length)]);
+
+                baseColors[i * 3] = color.r;
+                baseColors[i * 3 + 1] = color.g;
+                baseColors[i * 3 + 2] = color.b;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(baseColors, 3));
+
+            const material = new THREE.PointsMaterial({
+                size: PARTICLE_SIZE,
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                transparent: true,
+                opacity: 1.0,
+                depthWrite: false
+            });
+
+            particleSystem = new THREE.Points(geometry, material);
+            scene.add(particleSystem);
+
+            // 5. Generate Bentuk Target
+            generateAllTargets();
+
+            // Inisialisasi currentColors dengan warna awal
+            currentColors = new Float32Array(baseColors.length);
+            for (let i = 0; i < baseColors.length; i++) {
+                currentColors[i] = baseColors[i];
+            }
+
+            // 6. Event Listeners
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('mousemove', onDocumentMouseMove);
+            document.addEventListener('touchmove', onDocumentTouchMove);
+
+            // 7. Mulai Alur Cerita
+            const overlay = document.getElementById('start-overlay');
+            const bgMusic = document.getElementById('bg-music');
+
+            overlay.addEventListener('click', () => {
+                // Sembunyikan overlay
+                overlay.style.opacity = '0';
+                setTimeout(() => {
+                    overlay.style.display = 'none';
+                }, 1000); // Tunggu transisi
+
+                // Mainkan musik
+                bgMusic.volume = 0.25; // Mengatur volume menjadi 25%
+                bgMusic.play().catch(e => console.log("Audio play failed:", e));
+
+                // Mulai animasi
+                startSequence();
+            });
+        }
+
+        function generateAllTargets() {
+            // A. Target: Teks 1 ("For you my future")
+            let rawText1 = getCanvasPixels(["For you", "my future"], false);
+            targetsText1 = distributeTargets(rawText1, IS_MOBILE ? 0.5 : 1.5);
+
+            // B. Target: Partikel Acak (Scatter 3D) menggantikan Ombak
+            targetsScatter = [];
+            const scatterSpread = IS_MOBILE ? 800 : 1200;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                targetsScatter.push({
+                    x: (Math.random() - 0.5) * scatterSpread,
+                    y: (Math.random() - 0.5) * scatterSpread,
+                    z: (Math.random() - 0.5) * scatterSpread
+                });
+            }
+
+            // C. Target: Hati (tanpa panah) - OUTLINE LEBIH JELAS
+            targetsHeart = [];
+            targetsHeartFilled = [];
+
+            // Generate Hati - outline (kosong) - LEBIH TEBAL dan JELAS
+            const heartScale = IS_MOBILE ? 3 : 4.5;
+            const outlineThickness = 0.15; // Ketebalan outline
+
+            for (let i = 0; i < HEART_COUNT; i++) {
+                // Gunakan multiple points untuk outline yang lebih tebal
+                const baseT = Math.floor(i / (HEART_COUNT / 100)) / 100 * Math.PI * 2;
+                const t = baseT + (Math.random() - 0.5) * outlineThickness;
+
+                const x = 16 * Math.pow(Math.sin(t), 3);
+                const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+
+                const noiseX = (Math.random() - 0.5) * 2;
+                const noiseY = (Math.random() - 0.5) * 2;
+                const noiseZ = (Math.random() - 0.5) * 8;
+
+                let hx = (x * heartScale) + noiseX;
+                let hy = (y * heartScale) + noiseY + 20;
+                let hz = noiseZ;
+
+                targetsHeart.push({ x: hx, y: hy, z: hz });
+            }
+
+            // Generate Hati - filled (penuh dengan partikel di dalam)
+            // Menggunakan grid sampling untuk hasil yang lebih penuh
+            const gridSize = 25; // Grid yang lebih rapat
+            const pointsPerCell = 3; // Lebih banyak partikel per cell
+            let filledIndex = 0;
+
+            for (let gy = 0; gy < gridSize; gy++) {
+                for (let gx = 0; gx < gridSize; gx++) {
+                    // Normalized coordinates
+                    const nx = (gx / (gridSize - 1)) * 2 - 1;
+                    const ny = (gy / (gridSize - 1)) * 2 - 1;
+
+                    // Scale to heart size
+                    const rx = nx * 16 * heartScale;
+                    const ry = ny * 16 * heartScale;
+
+                    // Check if point is inside heart
+                    const x = nx * 16;
+                    const y = ny * 16;
+                    const val = Math.pow(x * x + y * y - 1, 3) - x * x * y * y * y;
+
+                    if (val <= 0 && filledIndex < HEART_COUNT) {
+                        // Add multiple particles per valid cell for fuller look
+                        for (let p = 0; p < pointsPerCell && filledIndex < HEART_COUNT; p++) {
+                            const hx = rx + (Math.random() - 0.5) * (32 * heartScale / gridSize);
+                            const hy = ry + (Math.random() - 0.5) * (32 * heartScale / gridSize) + 20;
+                            const hz = (Math.random() - 0.5) * 15;
+                            targetsHeartFilled.push({ x: hx, y: hy, z: hz });
+                            filledIndex++;
+                        }
+                    }
+                }
+            }
+
+            // Fill remaining particles with random points inside heart
+            while (filledIndex < HEART_COUNT) {
+                const t = Math.random() * Math.PI * 2;
+                const r = Math.sqrt(Math.random()) * 0.7; // Bias toward center
+                const x = 16 * Math.pow(Math.sin(t), 3) * r;
+                const y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * r;
+
+                const hx = x * heartScale + (Math.random() - 0.5) * 4;
+                const hy = y * heartScale + (Math.random() - 0.5) * 4 + 20;
+                const hz = (Math.random() - 0.5) * 15;
+
+                targetsHeartFilled.push({ x: hx, y: hy, z: hz });
+                filledIndex++;
+            }
+
+            // D. Target: Teks 2 ("Windy 😊")
+            let rawText2 = getCanvasPixels(["Windy"], true);
+            targetsText2 = distributeTargets(rawText2, IS_MOBILE ? 0.45 : 1.5);
+
+            // E. Target: Vertical Lines (tiang kekuatan) & Mahkota - MENGGUNAKAN KODE CONTOH
+            targetsVerticalLines = [];
+            targetsCrown = [];
+            const pillarCount = Math.floor(PARTICLE_COUNT * 0.7); // 70% partikel untuk tiang
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                if (i < pillarCount) {
+                    // 1. TIANG (Pillars)
+                    const numPillars = 3; // Hanya 3 Tiang
+                    const lineSpacing = 110; // Jarak antar tiang diperlebar
+
+                    const lineIndex = i % numPillars;
+                    const particlesPerLine = Math.floor(pillarCount / numPillars);
+                    const particleInLine = Math.floor(i / numPillars);
+
+                    const startX = -((numPillars - 1) * lineSpacing) / 2;
+                    const baseX = startX + lineIndex * lineSpacing;
+                    
+                    // Tiang tengah (index 1) lebih tinggi dari pinggir (index 0 dan 2)
+                    const currentLineHeight = (lineIndex === 1) ? 280 : 160; 
+                    
+                    // Ketebalan melingkar (Cylinder shape)
+                    const offsetRadius = Math.random() * 25; // Lebih tebal karena hanya 3 tiang
+                    const offsetAngle = Math.random() * Math.PI * 2;
+                    
+                    const lx = baseX + Math.cos(offsetAngle) * offsetRadius;
+                    const lz = Math.sin(offsetAngle) * offsetRadius;
+                    const ly = -200 + (particleInLine / particlesPerLine) * currentLineHeight;
+
+                    targetsVerticalLines.push({ x: lx, y: ly, z: lz, type: 'pillar' });
+                } else {
+                    // 2. MAHKOTA (Crown)
+                    const crownI = i - pillarCount;
+                    const crownTotal = PARTICLE_COUNT - pillarCount;
+                    const t = (crownI / crownTotal) * Math.PI * 2;
+
+                    const crownRadius = 90; // Ukuran mahkota disesuaikan
+                    const crownPoints = 5; // 5 Puncak mahkota
+                    const angle = t * crownPoints;
+                    
+                    // Lekukan mahkota yang menjulang ke atas
+                    const crownCurve = Math.abs(Math.sin(angle)) * 50;
+
+                    const cx = Math.cos(t) * crownRadius;
+                    // Posisi mahkota tepat di atas tiang tengah (Base Y = -200 + 280 = 80)
+                    const cy = 80 + crownCurve; 
+                    const cz = Math.sin(t) * crownRadius * 0.4; // Pipih sedikit agar elegan
+
+                    // Sedikit ketebalan acak untuk pinggiran mahkota
+                    const noiseR = Math.random() * 8;
+                    const noiseTheta = Math.random() * Math.PI * 2;
+
+                    targetsCrown.push({ 
+                        x: cx + Math.cos(noiseTheta) * noiseR, 
+                        y: cy + (Math.random() * 10 - 5), 
+                        z: cz + Math.sin(noiseTheta) * noiseR, 
+                        type: 'crown' 
+                    });
+                }
+            }
+
+            // G. Target: Wanita Berhijab - HIJAB WOMAN (untuk kalimat_1)
+            targetsHijabWoman = [];
+            const womanHeight = 180;
+            const womanWidth = 100;
+            const hijabColor = 0x66ccff; // Light blue hijab
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const womanIndex = i % PARTICLE_COUNT;
+                const t = (womanIndex / PARTICLE_COUNT) * Math.PI * 2;
+
+                // Bentuk kepala + hijab
+                const headRadius = 25;
+                const headY = 80; // Posisi di atas teks Windy
+
+                // Hijab shape (melengkung menutupi kepala)
+                const hijabCurve = Math.sin(t) * headRadius * 1.3;
+                const hijabX = Math.cos(t) * headRadius * 0.8;
+                const hijabY = headY + hijabCurve;
+
+                // Body shape (badan wanita)
+                const bodyWidth = 50;
+                const bodyHeight = 100;
+                const bodyX = (Math.random() - 0.5) * bodyWidth;
+                const bodyY = headY - headRadius - (Math.random() * bodyHeight);
+
+                // Combine hijab + body
+                const isHijab = i < PARTICLE_COUNT * 0.3; // 30% untuk hijab
+                const wx = isHijab ? hijabX : bodyX;
+                const wy = isHijab ? hijabY : bodyY;
+                const wz = (Math.random() - 0.5) * 20;
+
+                targetsHijabWoman.push({ x: wx, y: wy, z: wz });
+            }
+
+            // Target: Teks "you're beautiful" - muncul di detik ke-3 kalimat_1
+            let rawYoureBeautiful = getCanvasPixels(["you're beautiful"], false);
+            targetsYoureBeautiful = distributeTargets(rawYoureBeautiful, IS_MOBILE ? 0.35 : 1.0);
+
+            // H. Scatter Transition Targets - untuk efek partikel terlepas
+            scatterTargets = [];
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                scatterTargets.push({
+                    x: (Math.random() - 0.5) * 800,
+                    y: (Math.random() - 0.5) * 800,
+                    z: (Math.random() - 0.5) * 400
+                });
+            }
+
+            // F. Target: Warm Glow (lampu rumah yang hangat) - untuk combine dengan teks Windy
+            targetsWarmGlow = [];
+            const warmGlowSpread = IS_MOBILE ? 400 : 600;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const angle = (i / PARTICLE_COUNT) * Math.PI * 4;
+                const radius = 100 + Math.random() * warmGlowSpread;
+                const hx = Math.cos(angle) * radius * 0.6;
+                const hy = Math.sin(angle * 0.5) * radius * 0.4 + (Math.random() - 0.5) * 150;
+                const hz = (Math.random() - 0.5) * warmGlowSpread * 0.4;
+                targetsWarmGlow.push({ x: hx, y: hy, z: hz });
+            }
+
+            // G. Target: Bounce - PAYUNG & RINTIK HUJAN (kalimat_3) - MENGGUNAKAN KODE CONTOH
+            targetsBounce = [];
+            const umbrellaY = 100; // Posisi payung di atas
+            const umbrellaRadius = 45; // Jari-jari payung diperkecil (aslinya 150)
+            const raindropCount = Math.floor(PARTICLE_COUNT * 0.4); // 40% partikel untuk hujan
+            const umbrellaCount = PARTICLE_COUNT - raindropCount; // 60% partikel untuk payung
+            const handleCount = 300; // Partikel untuk tiang/pegangan payung
+
+            // Buat payung (Bentuk Dome 3D menggunakan Fibonacci lattice)
+            const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+            const domeCount = umbrellaCount - handleCount;
+
+            for (let i = 0; i < umbrellaCount; i++) {
+                if (i < handleCount) {
+                    // 1. Tiang payung (Handle)
+                    const hY = umbrellaY - (i / handleCount) * 65; // Tiang diperpendek (aslinya 180)
+                    // Buat pegangan melengkung di bagian bawah (bentuk J)
+                    let hX = 0;
+                    let finalY = hY;
+                    if (i > handleCount * 0.85) {
+                        const curveProgress = (i - handleCount * 0.85) / (handleCount * 0.15);
+                        const curveAngle = curveProgress * Math.PI;
+                        hX = Math.sin(curveAngle) * -6 + 6; // Lengkungan diperkecil (aslinya 15)
+                        finalY = umbrellaY - 65 + Math.cos(curveAngle) * 6;
+                    }
+                    targetsBounce.push({ x: hX, y: finalY, z: 0 });
+                } else {
+                    // 2. Kain Payung (Dome)
+                    const domeI = i - handleCount;
+                    const theta = domeI * goldenAngle;
+                    const r = umbrellaRadius * Math.sqrt(domeI / domeCount);
+
+                    // 8 lekukan pinggiran payung
+                    const segments = 8;
+                    const segmentAngle = Math.PI * 2 / segments;
+                    let normalizedTheta = theta % segmentAngle;
+                    if (normalizedTheta < 0) normalizedTheta += segmentAngle;
+                    const localAngle = normalizedTheta - (segmentAngle / 2);
+
+                    // Lekukan ke bawah di antara kerangka (ribs)
+                    const dip = (1 - Math.abs(localAngle) / (segmentAngle / 2)) * 8 * (r / umbrellaRadius); // Diperkecil proporsional (aslinya 30)
+
+                    const ux = Math.cos(theta) * r;
+                    const uz = Math.sin(theta) * r;
+                    const uy = umbrellaY - (r * r) / 35 - dip; // Bentuk parabola (kubah) disesuaikan ukurannya
+
+                    targetsBounce.push({ x: ux, y: uy, z: uz });
+                }
+            }
+
+            // Buat rintik hujan (tersebar luas dalam 3D)
+            for (let i = 0; i < raindropCount; i++) {
+                const rx = (Math.random() - 0.5) * 600; // Lebar area hujan diperluas
+                const ry = 400 - Math.random() * 800; // Distribusi awal dari y=400 sampai -400
+                const rz = (Math.random() - 0.5) * 400; // Depth area hujan diperluas
+
+                targetsBounce.push({ x: rx, y: ry, z: rz });
+            }
+
+            // H. Target: Wing (sayap di latar belakang) - kalimat_4 - SAYAP BERDEKATAN
+            targetsWing = [];
+            const wingSpan = 80; // Jarak sayap - sangat dekat antar sayap
+            const wingHeight = 80; // Tinggi sayap
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const side = i < PARTICLE_COUNT / 2 ? -1 : 1; // Kiri atau kanan
+                const wingIndex = i % (PARTICLE_COUNT / 2);
+
+                // Bentuk sayap melengkung (curved wing shape) - lebih compact
+                const curveFactor = Math.sin((wingIndex / (PARTICLE_COUNT / 2)) * Math.PI);
+                const spreadX = (wingIndex / (PARTICLE_COUNT / 2)) * wingSpan;
+                const curveY = curveFactor * wingHeight * 0.5;
+                const flapOffset = (Math.random() - 0.5) * 30;
+
+                const hx = side * (spreadX + 15); // +15 sangat dekat, hampir bertemu di tengah
+                const hy = curveY + flapOffset;
+                const hz = (Math.random() - 0.5) * 50 + 30; // Depth lebih dangkal
+
+                targetsWing.push({ x: hx, y: hy, z: hz });
+            }
+
+            // I. Target: POHON & BUAH JATUH (kalimat_5) - MENGGUNAKAN KODE CONTOH
+            targetsWind = [];
+            const treeTrunkHeight = 180; 
+            const treeTrunkWidth = 25; 
+            const treeTopY = 80; // Posisi mulai daun
+            const treeTopRadius = 110; 
+            const trunkCount = Math.floor(PARTICLE_COUNT * 0.25); 
+            const leavesCount = Math.floor(PARTICLE_COUNT * 0.55); 
+            const fruitCount = PARTICLE_COUNT - trunkCount - leavesCount; 
+
+            // 1. Batang Pohon
+            for (let i = 0; i < trunkCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const r = Math.random() * treeTrunkWidth;
+                const tx = Math.cos(angle) * r;
+                const tz = Math.sin(angle) * r;
+                const ty = treeTopY - Math.random() * treeTrunkHeight; // Batang ke bawah
+                targetsWind.push({ x: tx, y: ty, z: tz });
+            }
+
+            // 2. Daun Pohon (Bentuk Sphere padat)
+            for (let i = 0; i < leavesCount; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1); 
+                const r = treeTopRadius * Math.cbrt(Math.random()); 
+
+                const lx = r * Math.sin(phi) * Math.cos(theta);
+                const ly = treeTopY + r * Math.cos(phi) * 0.8; // Agak dipipihkan
+                const lz = r * Math.sin(phi) * Math.sin(theta);
+                targetsWind.push({ x: lx, y: ly, z: lz });
+            }
+
+            // 3. Buah Pohon (Tersebar di permukaan tajuk)
+            for (let i = 0; i < fruitCount; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI;
+                const r = treeTopRadius * 0.85 + Math.random() * 15; 
+
+                const fx = r * Math.sin(phi) * Math.cos(theta);
+                const fy = treeTopY + r * Math.cos(phi) * 0.8;
+                const fz = r * Math.sin(phi) * Math.sin(theta);
+                targetsWind.push({ x: fx, y: fy, z: fz });
+            }
+
+            // J. Target: Heartbeat (denyutan jantung) - kalimat_6
+            targetsHeartbeat = [];
+            const heartbeatScale = IS_MOBILE ? 2 : 3;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const t = Math.random() * Math.PI * 2;
+                const x = 16 * Math.pow(Math.sin(t), 3);
+                const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+
+                const noiseX = (Math.random() - 0.5) * 3;
+                const noiseY = (Math.random() - 0.5) * 3;
+                const noiseZ = (Math.random() - 0.5) * 10;
+
+                const hx = (x * heartbeatScale) + noiseX;
+                const hy = (y * heartbeatScale) + noiseY + 20;
+                const hz = noiseZ;
+
+                targetsHeartbeat.push({ x: hx, y: hy, z: hz });
+            }
+
+            // K. Target: Teks "I Love You" - untuk akhir animasi (LEBIH KECIL)
+            let rawILoveYou = getCanvasPixels(["I Love You"], false);
+            targetsILoveYou = distributeTargets(rawILoveYou, IS_MOBILE ? 0.4 : 1.2); // Lebih kecil dari 0.6/1.8
+        }
+
+        function getCanvasPixels(lines, hasEmoji) {
+            const c = document.createElement('canvas');
+            c.width = 1024; c.height = 512;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+
+            ctx.fillStyle = 'white';
+            ctx.textBaseline = 'middle';
+
+            // Font lebih besar untuk teks "For you my future" agar lebih jelas
+            const fontSize = hasEmoji ? (IS_MOBILE ? 70 : 120) : (IS_MOBILE ? 60 : 100);
+            ctx.font = `bold ${fontSize}px sans-serif`;
+
+            if (!hasEmoji) {
+                ctx.textAlign = 'center';
+                lines.forEach((line, i) => {
+                    ctx.fillText(line, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * (fontSize + 25));
+                });
+            } else {
+                ctx.textAlign = 'left';
+                const textWidth = ctx.measureText(lines[0]).width;
+                const faceRadius = fontSize * 0.35;
+                const gap = 30;
+                const totalWidth = textWidth + gap + faceRadius * 2;
+
+                const startX = (c.width - totalWidth) / 2;
+                const centerY = c.height / 2;
+
+                ctx.fillText(lines[0], startX, centerY);
+
+                const faceX = startX + textWidth + gap + faceRadius;
+                const faceY = centerY;
+
+                ctx.lineWidth = 6;
+                ctx.strokeStyle = '#fff';
+
+                ctx.beginPath();
+                ctx.arc(faceX, faceY, faceRadius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                const eyeR = 5;
+                ctx.beginPath();
+                ctx.arc(faceX - faceRadius * 0.35, faceY - faceRadius * 0.2, eyeR, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(faceX + faceRadius * 0.35, faceY - faceRadius * 0.2, eyeR, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(faceX, faceY + faceRadius * 0.1, faceRadius * 0.5, 0.1 * Math.PI, 0.9 * Math.PI, false);
+                ctx.stroke();
+            }
+
+            const pixels = [];
+            const imgData = ctx.getImageData(0, 0, c.width, c.height).data;
+            // Step lebih kecil (3 pixel) untuk detail teks yang lebih baik
+            for (let y = 0; y < c.height; y += 3) {
+                for (let x = 0; x < c.width; x += 3) {
+                    if (imgData[(y * c.width + x) * 4 + 3] > 128) {
+                        pixels.push({
+                            x: x - c.width / 2,
+                            y: -(y - c.height / 2),
+                            z: 0
+                        });
+                    }
+                }
+            }
+            return pixels;
+        }
+
+        function distributeTargets(basePoints, scale) {
+            let targets = [];
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const pt = basePoints[i % basePoints.length];
+                targets.push({
+                    x: (pt.x + (Math.random() - 0.5) * 3) * scale,
+                    y: (pt.y + (Math.random() - 0.5) * 3) * scale,
+                    z: (Math.random() - 0.5) * 8
+                });
+            }
+
+            // Sort by x position untuk efek menulis dari kiri ke kanan
+            // Tapi kita shuffle dulu agar partikel tidak terlalu teratur
+            const indexedTargets = targets.map((t, i) => ({ ...t, originalIndex: i, sortX: t.x + (Math.random() - 0.5) * 20 }));
+            indexedTargets.sort((a, b) => a.sortX - b.sortX);
+
+            // Reorder targets berdasarkan x position
+            const sortedTargets = indexedTargets.map((t, i) => ({
+                x: t.x,
+                y: t.y,
+                z: t.z
+            }));
+
+            return sortedTargets;
+        }
+
+        // Fungsi untuk transisi warna partikel
+        function transitionColors(targetColorPalette, lerpFactor) {
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const targetColor = new THREE.Color(targetColorPalette[i % targetColorPalette.length]);
+                const currentIndex = i * 3;
+
+                // Linear interpolation untuk smooth color transition
+                currentColors[currentIndex] += (targetColor.r - currentColors[currentIndex]) * lerpFactor;
+                currentColors[currentIndex + 1] += (targetColor.g - currentColors[currentIndex + 1]) * lerpFactor;
+                currentColors[currentIndex + 2] += (targetColor.b - currentColors[currentIndex + 2]) * lerpFactor;
+            }
+
+            // Update warna di geometry
+            particleSystem.geometry.attributes.color.array.set(currentColors);
+            particleSystem.geometry.attributes.color.needsUpdate = true;
+        }
+
+        // Fungsi untuk reset warna ke palette awal
+        function resetToBaseColors() {
+            for (let i = 0; i < baseColors.length; i++) {
+                currentColors[i] = baseColors[i];
+            }
+            particleSystem.geometry.attributes.color.array.set(currentColors);
+            particleSystem.geometry.attributes.color.needsUpdate = true;
+        }
+
+        // --- ALUR CERITA (TIMELINE) ---
+
+        function setTargets(newTargets) {
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                targetPositions[i * 3] = newTargets[i].x;
+                targetPositions[i * 3 + 1] = newTargets[i].y;
+                targetPositions[i * 3 + 2] = newTargets[i].z;
+            }
+        }
+
+        // Fungsi untuk stop semua audio kalimat
+        function stopAllKalimatAudio() {
+            const audios = [
+                'kalimat1-audio',
+                'kalimat2-audio',
+                'kalimat3-audio',
+                'kalimat4-audio',
+                'kalimat5-audio',
+                'kalimat6-audio'
+            ];
+            audios.forEach(id => {
+                const audio = document.getElementById(id);
+                if (audio) {
+                    audio.pause();
+                    audio.currentTime = 0;
+                }
+            });
+        }
+
+        function startSequence() {
+            // 1. Teks Pembuka - "For you my future" (STATIONARY, tidak bergerak)
+            setTimeout(() => {
+                currentState = 'TEXT1';
+                setTargets(targetsText1);
+            }, 1000);
+
+            // 2. Efek Partikel Acak (Scatter)
+            setTimeout(() => {
+                currentState = 'SCATTER_EFFECT';
+                setTargets(targetsScatter);
+            }, 5000);
+
+            // 3. Hati Kosong (Outline) - lebih jelas bentuknya
+            setTimeout(() => {
+                currentState = 'HEART';
+                setTargets(targetsHeart);
+            }, 7500);
+
+            // 4. Hati Terisi Penuh (Filled)
+            setTimeout(() => {
+                currentState = 'HEART_FILLED';
+                setTargets(targetsHeartFilled);
+            }, 10000);
+
+            // 5. Teks "Windy 😊" + Warm Glow (kalimat_1) - Volume MAX
+            // Durasi audio: 9 detik
+            setTimeout(() => {
+                currentState = 'TEXT2_TRANSITION';
+                text2TransitionStartTime = clock.getElapsedTime();
+                text2ParticlesRevealed = 0;
+                stopAllKalimatAudio(); // Stop semua audio sebelumnya
+
+                // Turunkan volume BG Music menjadi 20% saat kalimat_1 mulai
+                const bgMusic = document.getElementById('bg-music');
+                bgMusic.volume = 0.20; // Volume BG Music turun dari 25% ke 20%
+
+                const kalimat1Audio = document.getElementById('kalimat1-audio');
+                kalimat1Audio.volume = 1.0; // Volume 100%
+                kalimat1Audio.play().catch(e => console.log("Audio play failed:", e));
+            }, 13000);
+
+            // 5b. Teks "you're beautiful" muncul di detik ke-3 kalimat_1
+            setTimeout(() => {
+                youreBeautifulStartTime = clock.getElapsedTime();
+                // Set target untuk teks you're beautiful
+            }, 16000); // 13s + 3s = 16s
+
+            // 6. Vertical Lines - Tiang kekuatan (kalimat_2) - Volume MAX
+            // SCATTER dulu sebelum tiang terbentuk
+            setTimeout(() => {
+                currentState = 'SCATTER_TRANSITION';
+                scatterTransitionStartTime = clock.getElapsedTime();
+                // Partikel terlepas acak dulu
+            }, 23000);
+
+            // Tiang mulai terbentuk
+            setTimeout(() => {
+                currentState = 'VERTICAL_LINES_BUILD';
+                verticalLinesStartTime = clock.getElapsedTime();
+                stopAllKalimatAudio(); // Stop semua audio sebelumnya
+                const kalimat2Audio = document.getElementById('kalimat2-audio');
+                kalimat2Audio.volume = 1.0; // Volume 100%
+                kalimat2Audio.play().catch(e => console.log("Audio play failed:", e));
+            }, 24000);
+
+            // 6b. Mahkota muncul di atas tiang (setelah tiang terbentuk 5 detik)
+            setTimeout(() => {
+                currentState = 'CROWN_APPEAR';
+                crownStartTime = clock.getElapsedTime();
+                setTargets(targetsCrown); // Target mahkota
+            }, 29000); // Mahkota muncul setelah 5 detik tiang terbentuk
+
+            // 6c. Tiang + Mahkota stabil (setelah mahkota muncul)
+            setTimeout(() => {
+                currentState = 'VERTICAL_LINES'; // Tiang + Mahkota sudah jadi
+            }, 31000); // 2 detik setelah mahkota mulai muncul
+
+            // SCATTER dulu sebelum BOUNCE
+            setTimeout(() => {
+                currentState = 'SCATTER_TRANSITION';
+                scatterTransitionStartTime = clock.getElapsedTime();
+            }, 36000);
+
+            // 7. Bounce - Partikel memantul (kalimat_3) - Volume MAX
+            setTimeout(() => {
+                currentState = 'BOUNCE';
+                bounceStartTime = clock.getElapsedTime();
+                setTargets(targetsBounce);
+                stopAllKalimatAudio(); // Stop semua audio sebelumnya
+                const kalimat3Audio = document.getElementById('kalimat3-audio');
+                kalimat3Audio.volume = 1.0; // Volume 100%
+                kalimat3Audio.play().catch(e => console.log("Audio play failed:", e));
+            }, 37000);
+
+            // SCATTER dulu sebelum WING
+            setTimeout(() => {
+                currentState = 'SCATTER_TRANSITION';
+                scatterTransitionStartTime = clock.getElapsedTime();
+            }, 48000);
+
+            // 8. Wing - Sayap di latar belakang (kalimat_4) - Volume MAX
+            setTimeout(() => {
+                currentState = 'WING';
+                wingStartTime = clock.getElapsedTime();
+                setTargets(targetsWing);
+                stopAllKalimatAudio(); // Stop semua audio sebelumnya
+                const kalimat4Audio = document.getElementById('kalimat4-audio');
+                kalimat4Audio.volume = 1.0; // Volume 100%
+                kalimat4Audio.play().catch(e => console.log("Audio play failed:", e));
+            }, 49000);
+
+            // SCATTER dulu sebelum WIND
+            setTimeout(() => {
+                currentState = 'SCATTER_TRANSITION';
+                scatterTransitionStartTime = clock.getElapsedTime();
+            }, 70000);
+
+            // 9. Wind - Angin kacau -> tenang (kalimat_5) - Volume MAX
+            setTimeout(() => {
+                currentState = 'WIND';
+                windStartTime = clock.getElapsedTime();
+                windColorProgress = 0;
+                setTargets(targetsWind);
+                stopAllKalimatAudio(); // Stop semua audio sebelumnya
+                const kalimat5Audio = document.getElementById('kalimat5-audio');
+                kalimat5Audio.volume = 1.0; // Volume 100%
+                kalimat5Audio.play().catch(e => console.log("Audio play failed:", e));
+            }, 71000);
+
+            // SCATTER dulu sebelum HEARTBEAT
+            setTimeout(() => {
+                currentState = 'SCATTER_TRANSITION';
+                scatterTransitionStartTime = clock.getElapsedTime();
+            }, 84000);
+
+            // 10. Heartbeat - Denyutan jantung (kalimat_6) - Volume MAX
+            setTimeout(() => {
+                currentState = 'HEARTBEAT';
+                heartbeatStartTime = clock.getElapsedTime();
+                setTargets(targetsHeartbeat);
+                stopAllKalimatAudio(); // Stop semua audio sebelumnya
+                const kalimat6Audio = document.getElementById('kalimat6-audio');
+                kalimat6Audio.volume = 1.0; // Volume 100%
+                kalimat6Audio.play().catch(e => console.log("Audio play failed:", e));
+            }, 85000);
+            // 11. Teks "I Love You" - Akhir animasi
+            // Mulai: 86s + 8s + 1s gap = 95s
+            setTimeout(() => {
+                currentState = 'I_LOVE_YOU';
+                iLoveYouStartTime = clock.getElapsedTime();
+                setTargets(targetsILoveYou);
+                // Tidak ada audio, hanya teks penutup
+            }, 95000);
+        }
+
+        // --- RENDER LOOP & FISIKA ---
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = clock.getElapsedTime();
+
+            // Handle SCATTER_TRANSITION - Partikel terlepas acak sebelum animasi baru
+            if (currentState === 'SCATTER_TRANSITION') {
+                const elapsed = time - scatterTransitionStartTime;
+                const scatterDuration = 0.8; // 0.8 detik untuk scatter
+                const scatterProgress = Math.min(elapsed / scatterDuration, 1);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+
+                    // Partikel terlepas ke posisi scatter
+                    targetPositions[ix] = scatterTargets[i].x * scatterProgress;
+                    targetPositions[iy] = scatterTargets[i].y * scatterProgress;
+                    targetPositions[iz] = scatterTargets[i].z * scatterProgress;
+                }
+            }
+
+            // Handle TEXT2_TRANSITION - Teks "Windy" terbentuk SATU PER SATU + Warm Glow (kalimat_1)
+            if (currentState === 'TEXT2_TRANSITION') {
+                const transitionDuration = 9; // Sesuai durasi audio kalimat_1
+                const elapsed = time - text2TransitionStartTime;
+                const progress = Math.min(elapsed / transitionDuration, 1);
+                const easedProgress = 1 - Math.pow(1 - progress, 3);
+                text2ParticlesRevealed = Math.floor(PARTICLE_COUNT * easedProgress);
+
+                // Transisi warna ke warm gold/orange
+                transitionColors(warmColors, 0.02);
+
+                for (let i = 0; i < text2ParticlesRevealed; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    targetPositions[ix] = targetsText2[i].x + Math.sin(time * 2 + i * 0.01) * 0.5;
+                    targetPositions[iy] = targetsText2[i].y + Math.cos(time * 1.5 + i * 0.01) * 0.5;
+                    targetPositions[iz] = targetsText2[i].z + Math.sin(time * 0.5 + i * 0.01) * 3;
+                }
+
+                // Wanita berhijab muncul saat teks setengah terbentuk (progress > 0.5)
+                if (progress > 0.5) {
+                    const hijabProgress = (progress - 0.5) * 2; // 0 to 1
+                    const hijabCount = Math.floor(PARTICLE_COUNT * 0.3 * hijabProgress);
+
+                    for (let i = 0; i < hijabCount; i++) {
+                        let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                        // Posisi wanita berhijab di atas teks Windy
+                        targetPositions[ix] = targetsHijabWoman[i].x;
+                        targetPositions[iy] = targetsHijabWoman[i].y + 50; // Lebih tinggi
+                        targetPositions[iz] = targetsHijabWoman[i].z;
+                    }
+                }
+
+                if (progress < 1) {
+                    for (let i = text2ParticlesRevealed; i < PARTICLE_COUNT; i++) {
+                        let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                        targetPositions[ix] = targetsHeartFilled[i].x + Math.sin(time * 0.5 + i * 0.01) * 5;
+                        targetPositions[iy] = targetsHeartFilled[i].y + Math.cos(time * 0.3 + i * 0.01) * 5;
+                        targetPositions[iz] = targetsHeartFilled[i].z + Math.sin(time * 0.4 + i * 0.01) * 3;
+                    }
+                }
+            }
+
+            // Handle VERTICAL_LINES_BUILD - Tiang kekuatan terbentuk dari bawah (kalimat_2) - MENGGUNAKAN KODE CONTOH
+            if (currentState === 'VERTICAL_LINES_BUILD') {
+                const elapsed = time - verticalLinesStartTime;
+                const buildProgress = Math.min(elapsed / 4.0, 1); // 4 detik membangun tiang dari bawah
+
+                transitionColors(steelColors, 0.05);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    const target = targetsVerticalLines[i];
+
+                    if (target && target.type === 'pillar') {
+                        // Tinggi maksimal tiang tengah adalah 280
+                        const particleHeight = (target.y + 200) / 280;
+                        
+                        if (particleHeight <= buildProgress) {
+                            // Partikel tetap di posisi tiangnya jika progress sudah melewatinya
+                            targetPositions[ix] = target.x;
+                            targetPositions[iy] = target.y;
+                            targetPositions[iz] = target.z;
+                        } else {
+                            // Partikel belum terbentuk, diam di batas progress bawah
+                            targetPositions[ix] = target.x;
+                            targetPositions[iy] = -200 + buildProgress * 280;
+                            targetPositions[iz] = target.z;
+                        }
+                    } else {
+                        // Sembunyikan mahkota di atas langit sementara waktu
+                        const crownIndex = i - Math.floor(PARTICLE_COUNT * 0.7);
+                        const crownTarget = targetsCrown[crownIndex];
+                        if (crownTarget) {
+                            targetPositions[ix] = crownTarget.x * 2;
+                            targetPositions[iy] = crownTarget.y + 500; 
+                            targetPositions[iz] = crownTarget.z * 2;
+                        }
+                    }
+                }
+            }
+
+            // Handle CROWN_APPEAR - Mahkota turun dari atas (kalimat_2) - MENGGUNAKAN KODE CONTOH
+            if (currentState === 'CROWN_APPEAR') {
+                const elapsed = time - crownStartTime;
+                const crownProgress = Math.min(elapsed / 3.0, 1); // 3 detik mahkota turun
+
+                transitionColors(crownColors, 0.05);
+
+                const pillarCount = Math.floor(PARTICLE_COUNT * 0.7);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+
+                    if (i < pillarCount) {
+                        // Tiang tetap di posisi
+                        const target = targetsVerticalLines[i];
+                        if (target) {
+                            targetPositions[ix] = target.x;
+                            targetPositions[iy] = target.y;
+                            targetPositions[iz] = target.z;
+                        }
+                    } else {
+                        // Mahkota turun perlahan dari atas
+                        const crownTarget = targetsCrown[i - pillarCount];
+                        if (crownTarget) {
+                            const startY = crownTarget.y + 500;
+                            const startX = crownTarget.x * 2;
+                            const startZ = crownTarget.z * 2;
+
+                            // Fungsi Easing (melambat saat hampir sampai target)
+                            const ease = 1 - Math.pow(1 - crownProgress, 3);
+                            
+                            targetPositions[ix] = startX + (crownTarget.x - startX) * ease;
+                            targetPositions[iy] = startY + (crownTarget.y - startY) * ease;
+                            targetPositions[iz] = startZ + (crownTarget.z - startZ) * ease;
+                        }
+                    }
+                }
+            }
+
+            // Handle VERTICAL_LINES - Tiang sudah terbentuk dengan mahkota (IDLE) - MENGGUNAKAN KODE CONTOH
+            if (currentState === 'VERTICAL_LINES') {
+                const elapsed = time - verticalLinesStartTime;
+                
+                // Posisi tenang, seluruh bangunan berputar perlahan untuk show-off 3D-nya
+                transitionColors(steelColors, 0.03);
+                
+                const rotSpeed = elapsed * 0.3; // Kecepatan rotasi seluruh bangunan
+                const pillarCount = Math.floor(PARTICLE_COUNT * 0.7);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    
+                    if (i < pillarCount) {
+                        const target = targetsVerticalLines[i];
+                        if (target) {
+                            const rotatedX = target.x * Math.cos(rotSpeed) - target.z * Math.sin(rotSpeed);
+                            const rotatedZ = target.x * Math.sin(rotSpeed) + target.z * Math.cos(rotSpeed);
+                            
+                            targetPositions[ix] = rotatedX;
+                            // Bernapas sedikit
+                            targetPositions[iy] = target.y + Math.sin(elapsed * 2 + i * 0.01) * 3;
+                            targetPositions[iz] = rotatedZ;
+                        }
+                    } else {
+                        const crownTarget = targetsCrown[i - pillarCount];
+                        if (crownTarget) {
+                            const rotatedX = crownTarget.x * Math.cos(rotSpeed) - crownTarget.z * Math.sin(rotSpeed);
+                            const rotatedZ = crownTarget.x * Math.sin(rotSpeed) + crownTarget.z * Math.cos(rotSpeed);
+                            
+                            targetPositions[ix] = rotatedX;
+                            targetPositions[iy] = crownTarget.y + Math.sin(elapsed * 2 + i * 0.01) * 3;
+                            targetPositions[iz] = rotatedZ;
+                        }
+                    }
+                }
+            }
+
+            // Handle BOUNCE - Payung & Rintik Hujan (kalimat_3) - MENGGUNAKAN KODE CONTOH
+            if (currentState === 'BOUNCE') {
+                const elapsed = time - bounceStartTime;
+                
+                // Ubah palet ke warna payung (pink/kuning/putih)
+                transitionColors(bounceColors, 0.03);
+
+                const umbrellaCount = Math.floor(PARTICLE_COUNT * 0.6);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+
+                    if (i < umbrellaCount) {
+                        // PAYUNG - berputar perlahan dan bergerak naik turun seperti bernapas
+                        const rotSpeed = elapsed * 0.5; // Kecepatan putaran payung
+                        const baseX = targetsBounce[i].x;
+                        const baseZ = targetsBounce[i].z;
+                        
+                        // Rotasi 3D pada sumbu Y
+                        const rotatedX = baseX * Math.cos(rotSpeed) - baseZ * Math.sin(rotSpeed);
+                        const rotatedZ = baseX * Math.sin(rotSpeed) + baseZ * Math.cos(rotSpeed);
+
+                        // Efek bernapas (naik turun pelan)
+                        const breathY = Math.sin(elapsed * 2) * 10;
+
+                        targetPositions[ix] = rotatedX;
+                        targetPositions[iy] = targetsBounce[i].y + breathY;
+                        targetPositions[iz] = rotatedZ;
+                    } else {
+                        // RINTIK HUJAN - jatuh dari atas ke BAWAH (menggunakan Minus)
+                        const rainSpeed = 350; // Kecepatan jatuh dipercepat
+                        const dropDistance = (elapsed * rainSpeed) % 800;
+                        let ry = targetsBounce[i].y - dropDistance;
+
+                        // Reset rintik hujan ke atas jika sudah jatuh melewati batas layar bawah
+                        if (ry < -400) {
+                            ry += 800; // loop kembali ke atas
+                        }
+
+                        // Berikan sedikit kemiringan diagonal seolah ada angin
+                        const windEffect = dropDistance * 0.15;
+
+                        targetPositions[ix] = targetsBounce[i].x + windEffect;
+                        targetPositions[iy] = ry;
+                        targetPositions[iz] = targetsBounce[i].z;
+                    }
+                }
+            }
+
+            // Handle WING - Sayap di latar belakang (kalimat_4) - UKURAN MOBILE KECIL
+            if (currentState === 'WING') {
+                const elapsed = time - wingStartTime;
+                transitionColors(wingColors, 0.02);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    const side = i < PARTICLE_COUNT / 2 ? -1 : 1;
+
+                    // Gerakan sayap mengepak - LEBIH KECIL agar tidak keluar frame
+                    const flapAngle = Math.sin(elapsed * 0.8) * 0.15; // Sudut kepakan lebih kecil
+                    const flapY = Math.abs(Math.sin(elapsed * 0.8)) * 30; // Naik turun lebih kecil
+
+                    // Rotasi partikel mengikuti gerakan sayap
+                    const baseX = targetsWing[i].x;
+                    const baseY = targetsWing[i].y;
+
+                    // Transformasi rotasi untuk efek sayap mengepak
+                    const rotatedX = baseX * Math.cos(flapAngle) - baseY * Math.sin(flapAngle);
+                    const rotatedY = baseX * Math.sin(flapAngle) + baseY * Math.cos(flapAngle);
+
+                    targetPositions[ix] = rotatedX + side * Math.sin(elapsed * 0.5 + i * 0.01) * 8;
+                    targetPositions[iy] = rotatedY + flapY + Math.cos(elapsed * 0.6 + i * 0.01) * 10;
+                    targetPositions[iz] = targetsWing[i].z + Math.sin(elapsed * 0.4 + i * 0.01) * 5;
+                }
+            }
+
+            // Handle WIND - POHON & BUAH JATUH (kalimat_5) - MENGGUNAKAN KODE CONTOH
+            if (currentState === 'WIND') {
+                const elapsed = time - windStartTime;
+                transitionColors(treeColors, 0.02);
+
+                const trunkCount = Math.floor(PARTICLE_COUNT * 0.25);
+                const leavesCount = Math.floor(PARTICLE_COUNT * 0.55);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    
+                    // POHON - berputar perlahan agar terlihat 3D
+                    const rotSpeed = time * 0.2; 
+                    const baseX = targetsWind[i].x;
+                    const baseZ = targetsWind[i].z;
+                    const rotatedX = baseX * Math.cos(rotSpeed) - baseZ * Math.sin(rotSpeed);
+                    const rotatedZ = baseX * Math.sin(rotSpeed) + baseZ * Math.cos(rotSpeed);
+
+                    if (i < trunkCount) {
+                        // Batang pohon tetap kokoh
+                        targetPositions[ix] = rotatedX;
+                        targetPositions[iy] = targetsWind[i].y;
+                        targetPositions[iz] = rotatedZ;
+                    } else if (i < trunkCount + leavesCount) {
+                        // Daun tertiup angin pelan
+                        const windX = Math.sin(time * 1.5 + i * 0.02) * 5;
+                        const windY = Math.cos(time * 1.2 + i * 0.02) * 3;
+                        
+                        targetPositions[ix] = rotatedX + windX;
+                        targetPositions[iy] = targetsWind[i].y + windY;
+                        targetPositions[iz] = rotatedZ;
+                    } else {
+                        // Buah yang jatuh terus menerus dari atas ke BAWAH
+                        const fruitSpeed = 120;
+                        const dropDistance = (elapsed * fruitSpeed + i * 25) % 600; 
+                        let fy = targetsWind[i].y - dropDistance;
+                        
+                        const windEffect = dropDistance * 0.1; // Jatuh sedikit miring 
+
+                        targetPositions[ix] = rotatedX + windEffect + Math.sin(time * 2 + i) * 10;
+                        targetPositions[iy] = fy;
+                        targetPositions[iz] = rotatedZ;
+                    }
+                }
+            }
+
+            // Handle HEARTBEAT - Denyutan jantung (kalimat_6)
+            if (currentState === 'HEARTBEAT') {
+                const elapsed = time - heartbeatStartTime;
+                transitionColors(heartbeatColors, 0.03);
+
+                // Efek heartbeat: scale naik turun
+                const heartbeat = 1 + Math.sin(elapsed * 3) * 0.15 + Math.sin(elapsed * 6) * 0.08;
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    targetPositions[ix] = targetsHeartbeat[i].x * heartbeat;
+                    targetPositions[iy] = targetsHeartbeat[i].y * heartbeat;
+                    targetPositions[iz] = targetsHeartbeat[i].z * heartbeat;
+                }
+            }
+
+            // Handle I_LOVE_YOU - Teks penutup
+            if (currentState === 'I_LOVE_YOU') {
+                const elapsed = time - iLoveYouStartTime;
+
+                // Warna merah/pink romantis untuk teks "I Love You"
+                transitionColors(heartbeatColors, 0.02);
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    // Teks dengan efek berdenyut lembut
+                    targetPositions[ix] = targetsILoveYou[i].x + Math.sin(elapsed * 2 + i * 0.01) * 0.5;
+                    targetPositions[iy] = targetsILoveYou[i].y + Math.cos(elapsed * 1.5 + i * 0.01) * 0.5;
+                    targetPositions[iz] = targetsILoveYou[i].z + Math.sin(elapsed * 0.5 + i * 0.01) * 3;
+                }
+            }
+
+            // Handle state STATIONARY (TEXT1, HEART, HEART_FILLED) - TIDAK BERGERAK
+            // TEXT1 dibuat stationary agar teks "For you my future" jelas
+            if (currentState === 'SCATTER_EFFECT') {
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                    targetPositions[ix] += Math.sin(time * 2 + i) * 0.5;
+                    targetPositions[iy] += Math.cos(time * 1.5 + i) * 0.5;
+                }
+            }
+
+            // Fisika untuk semua partikel
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                let ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+                let tx = targetPositions[ix], ty = targetPositions[iy], tz = targetPositions[iz];
+
+                velocities[ix] += (tx - positions[ix]) * spring;
+                velocities[iy] += (ty - positions[iy]) * spring;
+                velocities[iz] += (tz - positions[iz]) * spring;
+
+                velocities[ix] *= friction;
+                velocities[iy] *= friction;
+                velocities[iz] *= friction;
+
+                positions[ix] += velocities[ix];
+                positions[iy] += velocities[iy];
+                positions[iz] += velocities[iz];
+            }
+
+            particleSystem.geometry.attributes.position.needsUpdate = true;
+
+            const cameraSensitivity = IS_MOBILE ? 0.08 : 0.1;
+            camera.position.x += (mouseX * cameraSensitivity - camera.position.x) * 0.05;
+            camera.position.y += (-mouseY * cameraSensitivity - camera.position.y) * 0.05;
+            camera.lookAt(scene.position);
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onDocumentMouseMove(event) {
+            mouseX = event.clientX - window.innerWidth / 2;
+            mouseY = event.clientY - window.innerHeight / 2;
+        }
+
+        function onDocumentTouchMove(event) {
+            if (event.touches.length === 1) {
+                mouseX = event.touches[0].pageX - window.innerWidth / 2;
+                mouseY = event.touches[0].pageY - window.innerHeight / 2;
+            }
+        }
+
+    </script>
+</body>
+
+</html>
